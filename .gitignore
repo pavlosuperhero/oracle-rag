@@ -22,3 +22,8 @@ docs/codemie/
 /memory/store.jsonl
 /memory/store.jsonl.lock
 /memory/.store.jsonl.*.tmp
+
+# Repository memory derived cache (canonical JSONL remains tracked)
+/memory/store.jsonl
+/memory/store.jsonl.lock
+/memory/.store.jsonl.*.tmp
