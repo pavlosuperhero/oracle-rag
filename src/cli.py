@@ -11,7 +11,7 @@ from enum import StrEnum
 from importlib.resources import files
 from pathlib import Path
 from time import perf_counter
-from typing import Annotated, NoReturn
+from typing import Annotated, Literal, NoReturn
 
 import httpx
 import typer
@@ -41,12 +41,23 @@ from embeddings import EmbeddingError, create_embedder
 from embeddings.embeddings import BaseEmbedding
 from evaluation.evaluation import EvaluationCase, evaluate_retrieval
 from models.citations import SourceDocument
+from models.evidence import (
+    DEFAULT_EVIDENCE_BUDGET,
+    DEFAULT_MAX_PASSAGES_PER_SOURCE,
+    DEFAULT_NEIGHBOR_WINDOW,
+    MAX_EVIDENCE_BUDGET,
+    MAX_NEIGHBOR_WINDOW,
+    MAX_PASSAGES_PER_SOURCE_LIMIT,
+    MIN_EVIDENCE_BUDGET,
+    EvidenceOptions,
+)
 from models.models import Query, SearchResult, SourceCatalog
 from runtime.presentation import (
     PlainDownloadProgress,
     PlainIngestProgress,
     RichDownloadProgress,
     RichIngestProgress,
+    format_assembled_evidence,
     format_compact_evidence,
     format_duration,
     format_evidence,
@@ -941,6 +952,37 @@ def clean(
     typer.echo(f"Deleted {len(targets)} files. Managed servers using this directory are stopped.")
 
 
+def _build_evidence_options(
+    *,
+    assemble: bool,
+    budget: int | None,
+    budget_units: Literal["estimated_tokens", "chars"] | None,
+    max_per_source: int | None,
+    neighbors: int | None,
+    no_truncate: bool,
+) -> EvidenceOptions | None:
+    has_tuning = any((
+        budget is not None,
+        budget_units is not None,
+        max_per_source is not None,
+        neighbors is not None,
+        no_truncate,
+    ))
+    if has_tuning and not assemble:
+        raise ValueError("Evidence assembly options require --assemble.")
+    if not assemble:
+        return None
+    return EvidenceOptions(
+        max_budget=DEFAULT_EVIDENCE_BUDGET if budget is None else budget,
+        budget_units="estimated_tokens" if budget_units is None else budget_units,
+        max_passages_per_source=(
+            DEFAULT_MAX_PASSAGES_PER_SOURCE if max_per_source is None else max_per_source
+        ),
+        neighbor_window=DEFAULT_NEIGHBOR_WINDOW if neighbors is None else neighbors,
+        allow_truncation=not no_truncate,
+    )
+
+
 @app.command()
 def query(
     ctx: typer.Context,
@@ -957,6 +999,54 @@ def query(
     full: Annotated[
         bool, typer.Option("--full", help="Print full untrusted excerpts (same as --format text).")
     ] = False,
+    assemble: Annotated[
+        bool,
+        typer.Option(
+            "--assemble",
+            help="Return a bounded, provenance-preserving evidence package.",
+        ),
+    ] = False,
+    budget: Annotated[
+        int | None,
+        typer.Option(
+            "--budget",
+            min=MIN_EVIDENCE_BUDGET,
+            max=MAX_EVIDENCE_BUDGET,
+            help="Evidence budget limit (requires --assemble).",
+        ),
+    ] = None,
+    budget_units: Annotated[
+        Literal["estimated_tokens", "chars"] | None,
+        typer.Option(
+            "--budget-units",
+            help="Budget units: estimated_tokens or chars (requires --assemble).",
+        ),
+    ] = None,
+    max_per_source: Annotated[
+        int | None,
+        typer.Option(
+            "--max-per-source",
+            min=1,
+            max=MAX_PASSAGES_PER_SOURCE_LIMIT,
+            help="Maximum passages per source (requires --assemble).",
+        ),
+    ] = None,
+    neighbors: Annotated[
+        int | None,
+        typer.Option(
+            "--neighbors",
+            min=0,
+            max=MAX_NEIGHBOR_WINDOW,
+            help="Adjacent same-source neighbor window (requires --assemble).",
+        ),
+    ] = None,
+    no_truncate: Annotated[
+        bool,
+        typer.Option(
+            "--no-truncate",
+            help="Omit oversized passages instead of truncating (requires --assemble).",
+        ),
+    ] = False,
     url: Url = None,
     token: Token = None,
 ) -> None:
@@ -964,14 +1054,36 @@ def query(
     settings: Settings = ctx.obj
     try:
         resolved = resolve_query_format(output_format, full)
+        evidence_options = _build_evidence_options(
+            assemble=assemble,
+            budget=budget,
+            budget_units=budget_units,
+            max_per_source=max_per_source,
+            neighbors=neighbors,
+            no_truncate=no_truncate,
+        )
     except ValueError as exc:
         fail(exc)
     try:
-        request = Query(query=text, top_k=top_k or settings.retrieval.top_k, source=source)
+        request = Query(
+            query=text,
+            top_k=top_k or settings.retrieval.top_k,
+            source=source,
+            evidence=evidence_options,
+        )
         result = asyncio.run(remote_search(request, url, token, settings))
     except (httpx.HTTPError, ValidationError) as exc:
         fail(exc)
-    if resolved is QueryFormat.JSON:
+    if assemble:
+        if result.evidence is None:
+            fail(RuntimeError("Server did not return an assembled evidence package."))
+        if resolved is QueryFormat.JSON:
+            output = json.dumps(
+                result.evidence.model_dump(mode="json"), ensure_ascii=True, indent=2
+            )
+        else:
+            output = safe_console_text(format_assembled_evidence(result.evidence))
+    elif resolved is QueryFormat.JSON:
         output = json.dumps(result.model_dump(mode="json"), ensure_ascii=True, indent=2)
     elif resolved is QueryFormat.TEXT:
         output = safe_console_text(format_evidence(result))

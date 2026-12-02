@@ -66,3 +66,15 @@ uv run mypy
 - Keep commits focused and sign off every commit with `git commit -s` (DCO `Signed-off-by` trailer).
 - Use purpose-based branch prefixes such as `fix/`, `feature/`, `docs/`, `refactor/`, `test/`, or `chore/`, followed by a short descriptive name. Never use agent, assistant, or tool names as branch prefixes (for example, `codex/`, `claude/`, or `copilot/`).
 - Fill out all sections of `.github/PULL_REQUEST_TEMPLATE.md` proportionally with concrete commands and observed output.
+
+## 4. Repository Memory (Reasoning Bank)
+
+This repository maintains tracked canonical JSONL memory under `memory/` with a git-ignored derived cache:
+
+- **Canonical sources (tracked, editable)**: `memory/facts.jsonl` and `memory/episodes.jsonl` (one JSON object per line, no blank lines).
+- **Derived cache (git-ignored, read-only)**: `memory/store.jsonl` (rebuilt via the bundled `reasoning-bank` skill's `scripts/memory/load_store.py --repo .`).
+
+### Required workflow
+
+1. **Before nontrivial work**: Consult repository memory via the bundled Memory Core CLI (`scripts/memory_core_cli.py query --store memory/store.jsonl --repo . --response-schema 2 --task "<exact task>"`, passing concrete `--path` and `--symbol` anchors). If `memory/store.jsonl` is missing or exits with `stale_derived_cache`, rebuild it from `memory/*.jsonl` before trusting any entry. Verify cited code/tests before relying on a Fact for behavior changes, and confirm applicability rules (`--claims-json` or `--confirm-trigger`) before applying Episode advice.
+2. **At handoff**: Record durable, evidence-backed Facts (with precise scope and current file `sha256` digests) and Episodes (observed event, cause with explicit confidence, reusable action, and verification limits) in `memory/facts.jsonl` and `memory/episodes.jsonl`. Never mutate `memory/store.jsonl` directly. Preserve existing IDs, uncertainty, and history; rebuild and verify `memory/store.jsonl` against the repository root before finishing.

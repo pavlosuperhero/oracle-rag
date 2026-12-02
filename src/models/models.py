@@ -1,5 +1,7 @@
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from models.evidence import EvidenceOptions, EvidencePackage
+
 
 class Query(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -7,6 +9,7 @@ class Query(BaseModel):
     query: str = Field(min_length=1, max_length=4000)
     top_k: int | None = Field(default=None, ge=1, le=20)
     source: str | None = Field(default=None, min_length=1, max_length=1000)
+    evidence: EvidenceOptions | None = None
 
     @field_validator("query", "source")
     @classmethod
@@ -37,6 +40,7 @@ class SearchResult(BaseModel):
     query: str
     results: list[Passage]
     message: str | None = None
+    evidence: EvidencePackage | None = None
 
 
 class IndexStats(BaseModel):

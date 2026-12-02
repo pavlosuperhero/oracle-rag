@@ -90,7 +90,13 @@ def test_mcp_tools_and_catalog_resource(index: MemoryIndex, embedder: FakeEmbedd
         )
         assert initialized["serverInfo"]["name"] == "Oracle"
         tools = rpc("tools/list")["tools"]
-        assert {tool["name"] for tool in tools} == {"oracle", "oracle_sources", "search", "fetch"}
+        assert {tool["name"] for tool in tools} == {
+            "oracle",
+            "oracle_evidence",
+            "oracle_sources",
+            "search",
+            "fetch",
+        }
         assert all(tool["annotations"]["readOnlyHint"] is True for tool in tools)
         before = len(embedder.calls)
         catalog = rpc("tools/call", {"name": "oracle_sources", "arguments": {}})
