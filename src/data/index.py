@@ -13,6 +13,7 @@ from numpy.typing import NDArray
 from rank_bm25 import BM25L
 
 from configs.configs import Settings, load_config
+from data.evidence import SnapshotAdjacencyProvider, assemble_evidence
 from data.sufficiency import INSUFFICIENT_EVIDENCE_MESSAGE, EvidenceGate
 from documents.chunks import (
     Chunk,
@@ -22,6 +23,7 @@ from documents.chunks import (
     preparation_policy,
 )
 from embeddings.embeddings import BaseEmbedding, Embedder, normalize
+from models.evidence import EvidenceOptions, EvidencePackage
 from models.models import IndexStats, Passage, Query, SearchResult, SourceCatalog, SourceInfo
 from models.provenance import (
     DEFAULT_EXTRACTOR,
@@ -348,6 +350,42 @@ def _merge_restored_provenance(
     )
 
 
+def _source_revisions_map(provenance: IndexProvenance | None) -> dict[str, str | None]:
+    if provenance is None:
+        return {}
+    revisions: dict[str, str | None] = {}
+    for entry in provenance.sources:
+        revisions[entry.uri] = entry.revision
+        if entry.source_name:
+            revisions[entry.source_name] = entry.revision
+    return revisions
+
+
+def _assemble_for_snapshot(
+    *,
+    snapshot: Snapshot,
+    query: str,
+    hits: Sequence[Passage],
+    options: EvidenceOptions,
+    retrieval_profile_id: str,
+    source_filter: str | None,
+    empty_message: str | None,
+) -> EvidencePackage:
+    provenance = snapshot.provenance
+    generation_id = provenance.index_generation_id if provenance is not None else None
+    return assemble_evidence(
+        query=query,
+        hits=hits,
+        options=options,
+        index_generation_id=generation_id,
+        retrieval_profile_id=retrieval_profile_id,
+        source_revisions=_source_revisions_map(provenance),
+        adjacency=SnapshotAdjacencyProvider(snapshot.chunks, index_generation_id=generation_id),
+        source_filter=source_filter,
+        empty_message=empty_message,
+    )
+
+
 class MemoryIndex:
     def __init__(
         self,
@@ -652,8 +690,25 @@ class MemoryIndex:
         if not candidates:
             elapsed_ms = (perf_counter() - started) * 1000.0
             logger.info("Retrieval completed: 0 source matches (no embedding request)")
+            empty_message = "No documents match the source filter."
+            empty_evidence = (
+                _assemble_for_snapshot(
+                    snapshot=snapshot,
+                    query=request.query,
+                    hits=[],
+                    options=request.evidence,
+                    retrieval_profile_id=retrieval_profile_id,
+                    source_filter=request.source,
+                    empty_message=empty_message,
+                )
+                if request.evidence is not None
+                else None
+            )
             empty_result = SearchResult(
-                query=request.query, results=[], message="No documents match the source filter."
+                query=request.query,
+                results=[],
+                message=empty_message,
+                evidence=empty_evidence,
             )
             empty_trace = RetrievalTrace(
                 schema_version=TRACE_SCHEMA_VERSION,
@@ -785,10 +840,24 @@ class MemoryIndex:
             returned_ids=[passage.id for passage in passages],
             elapsed_ms=elapsed_seconds * 1000.0,
         )
+        evidence_package = (
+            _assemble_for_snapshot(
+                snapshot=snapshot,
+                query=request.query,
+                hits=passages,
+                options=request.evidence,
+                retrieval_profile_id=retrieval_profile_id,
+                source_filter=request.source,
+                empty_message=message,
+            )
+            if request.evidence is not None
+            else None
+        )
         result = SearchResult(
             query=request.query,
             results=passages,
             message=message,
+            evidence=evidence_package,
         )
         return result, trace
 
