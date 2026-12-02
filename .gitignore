@@ -17,3 +17,8 @@ docs/codemie/
 
 # Local Oracle Evidence Lab runs
 /trial-results/
+
+# Derived repository memory cache (rebuilt from memory/facts.jsonl and memory/episodes.jsonl)
+/memory/store.jsonl
+/memory/store.jsonl.lock
+/memory/.store.jsonl.*.tmp
