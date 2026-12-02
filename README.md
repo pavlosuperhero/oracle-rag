@@ -3,6 +3,12 @@
 Hybrid in-memory document retrieval with a saved NumPy index, HTTP API, and MCP tools.
 Install it as a Python command-line package directly from the public Git repository.
 
+## Our North Star
+
+Make trustworthy technical knowledge accessible to everyone, regardless of their budget, infrastructure, or access to proprietary AI platforms.
+
+Every engineer should be able to build a private, affordable knowledge library and retrieve evidence they can independently verify.
+
 ## Requirements
 
 - Python 3.14 or later and Git.
