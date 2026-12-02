@@ -1,5 +1,16 @@
 # Repository Agent Instructions (`AGENTS.md`)
 
+## Product North Star
+
+Make trustworthy technical knowledge accessible to everyone, regardless of their budget, infrastructure, or access to proprietary AI platforms.
+
+Every engineer should be able to build a private, affordable knowledge library and retrieve evidence they can independently verify.
+
+- Prefer affordable, self-hostable and portable solutions that keep users in control of their data and provider choices.
+- Preserve traceable citations, source provenance and explicit uncertainty; never substitute retrieval scores for evidence of correctness.
+- Introduce complexity or dependencies only when measured user benefit justifies the cost; keep existing lightweight workflows available.
+- Report negative results and limitations honestly. This mission does not override the mandatory knowledge-first, verification, security or contribution requirements below.
+
 ## 1. Mandatory Oracle Knowledge-First Pipeline (No User Reminder Needed)
 
 Before designing, writing code, refactoring, drafting issues/PRs, or answering technical questions, **always** ground your work in the running Oracle RAG library without waiting for the user to ask you to use Oracle:
